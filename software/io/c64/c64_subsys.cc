@@ -196,6 +196,11 @@ void C64_Subsys :: restoreCart(void)
 	    c64->set_cartridge(NULL);
         C64_CARTRIDGE_KILL = 2; // Force update
         C64_CARTRIDGE_KILL = 2; // Force update
+#if U64
+        // The program runs with the cartridge port still switched to internal only;
+        // the next reset of the machine puts the port back as configured.
+        c64->bus_restore_after_reset();
+#endif
 	}
 }
 

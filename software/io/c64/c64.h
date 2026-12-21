@@ -228,6 +228,7 @@
 #define CFG_SERVE_PHI1      0xD0
 #define CFG_MEASURE_MODE    0xD1
 #define CFG_KERNAL_SHADOW   0xD2
+#define CFG_C64_RESET_BUS   0xD3
 #define CFG_CMD_ENABLE      0x71
 #define CFG_CMD_ALLOW_WRITE 0x72
 #define CFG_C64_FASTRESET   0x74
@@ -304,6 +305,10 @@ class C64 : public GenericHost, ConfigurableObject
     uint8_t frozen_mode;
     bool backupIsValid;
     bool frozen_cia2_porta_changed;
+    // U64: set when a program run from the menu has left the cartridge port
+    // switched to internal only; the next reset of the machine puts the port
+    // back as configured (see restore_bus_after_reset()).
+    volatile bool busRestorePending;
 
     volatile bool buttonPushSeen;
     volatile bool available;
@@ -363,6 +368,8 @@ class C64 : public GenericHost, ConfigurableObject
 #if U64
     bool ConfigureU64SystemBus(void);
     void EnableWriteMirroring(void);
+    void bus_restore_after_reset(void) { busRestorePending = true; }
+    void restore_bus_after_reset(void);
 #endif
 
     C64();

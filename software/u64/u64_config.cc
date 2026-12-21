@@ -1042,6 +1042,8 @@ void U64Config :: run_reset_task()
         xSemaphoreTake(resetSemaphore, portMAX_DELAY);
 
         printf("U64 reset handler. ");
+        // A program run from the menu may have left the cartridge port switched to internal only
+        C64 :: getMachine() -> restore_bus_after_reset();
         if (! skipReset) {
             printf("Resetting Settings\n");
             effectuate_registered_settings();

@@ -150,7 +150,8 @@ struct t_cfg_definition c64_config[] = {
     { CFG_C64_CART_CRT,    CFG_TYPE_STRFUNC,"Cartridge",                  "%s", (const char **)C64 :: list_crts,  0, 30, (int)"" },
 #if U64
     { CFG_C64_CART_PREF,   CFG_TYPE_ENUM, "Cartridge Preference",         "%s", cartmodes,  0,  3, 0 },
-    { CFG_BUS_MODE,        CFG_TYPE_ENUM, "Bus Operation Mode",           "%s", bus_modes,    0,  4, 0 },
+    { CFG_C64_RESET_BUS,   CFG_TYPE_ENUM, "Restore Cart Port on Reset",   "%s", en_dis,     0,  1, 1 },
+    { CFG_BUS_MODE,       CFG_TYPE_ENUM, "Bus Operation Mode",           "%s", bus_modes,    0,  4, 0 },
     { CFG_BUS_SHARING_ROM, CFG_TYPE_ENUM, "Bus Sharing - ROMs",           "%s", bus_sharing,  0,  2, 2 },
     { CFG_BUS_SHARING_IO1, CFG_TYPE_ENUM, "Bus Sharing - I/O1",           "%s", bus_sharing,  0,  2, 2 },
     { CFG_BUS_SHARING_IO2, CFG_TYPE_ENUM, "Bus Sharing - I/O2",           "%s", bus_sharing,  0,  2, 2 },
@@ -231,6 +232,7 @@ C64::C64()
     frozen_mode = MODE_NORMAL;
     backupIsValid = false;
     frozen_cia2_porta_changed = false;
+    busRestorePending = false;
     buttonPushSeen = false;
     client = 0;
     available = false;
@@ -1360,6 +1362,12 @@ void C64 :: start_cartridge(void *vdef)
 {
     cart_def *def = (cart_def *) vdef;
 
+#if U64
+    // This sets the cartridge port up itself, and the resets it causes must
+    // not put back a port that a previous program run left switched off.
+    busRestorePending = false;
+#endif
+
     // If we are called from the overlay or telnet menu, it may be so that the C64 is not even frozen.
     // In this case, we need to stop the machine first in order to poke anything into memory
     hard_stop();
@@ -1396,7 +1404,9 @@ void C64 :: start_cartridge(void *vdef)
         // C64_BUS_BRIDGE   = 0; // Quiet mode  (to hear the SID difference, let's not set this register now)
         C64_BUS_INTERNAL = 15; // All ON
         C64_BUS_EXTERNAL = 0; // All OFF
-        // these registers will be set back to the correct value upon a reset interrupt, that calls u64_configurator.effectuate_settings()
+        // After a program run from the menu, C64_Subsys::restoreCart() asks for these
+        // registers to be set back at the next reset of the machine (restore_bus_after_reset()).
+        // Otherwise "Reboot C64" or a change of the cartridge settings sets them back.
     }
 #endif
 
@@ -1683,6 +1693,9 @@ void C64::init_cartridge()
     if (!cfg)
         return;
 
+#if U64
+    busRestorePending = false; // the port is set up again below
+#endif
     if (C64_STOP == 0) {
         C64_MODE = C64_MODE_RESET;
     }
@@ -1830,6 +1843,36 @@ bool C64 :: ConfigureU64SystemBus(void)
     C64_BUS_EXTERNAL = external;
 
     return ext_cart;
+}
+
+/*
+ * Called by the U64 reset handler on every reset of the machine (reset button,
+ * "Reset C64" in the menu), in task context while the reset is being handled.
+ *
+ * Running a program from the menu starts the boot cartridge with the cartridge
+ * port switched to internal only (start_cartridge()), so an external cartridge
+ * cannot clash with it, and C64_Subsys::restoreCart() leaves the port that way
+ * while the program runs. When "Restore Cart Port on Reset" is enabled, the
+ * first reset after such a run sets the port back as configured, as "Reboot C64"
+ * does: an external cartridge that has preference comes back and starts, and the
+ * internal cartridge is switched off for it. Cartridges started from the menu
+ * (.crt) never ask for this, so they stay in place across a reset.
+ */
+void C64 :: restore_bus_after_reset(void)
+{
+    if (!busRestorePending) {
+        return;
+    }
+    busRestorePending = false;
+    if (!cfg || !cfg->get_value(CFG_C64_RESET_BUS)) {
+        return;
+    }
+    if (ConfigureU64SystemBus()) {
+        C64_CARTRIDGE_TYPE = 0; // the external cartridge has preference
+        printf("Reset: cartridge port restored, external cartridge enabled.\n");
+    } else {
+        printf("Reset: cartridge port restored.\n");
+    }
 }
 
 void C64 :: EnableWriteMirroring(void)

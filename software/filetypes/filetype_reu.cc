@@ -5,12 +5,13 @@
 #include "menu.h"
 #include "userinterface.h"
 #include "subsys.h"
+#include "unpack.h"
 
 // tester instance
 FactoryRegistrator<BrowsableDirEntry *, FileType *> tester_reu(FileType :: getFileTypeFactory(), FileTypeREU :: test_type);
 
 // cart definition
-extern uint8_t _module_bin_start;
+extern uint8_t _module_pk_start[], _module_pk_end[]; // stored packed (SRCS_PACK)
 cart_def mod_cart; // static, so cleared out on BSS clear
 
 /*********************************************************************/
@@ -148,7 +149,17 @@ SubsysResultCode_e FileTypeREU :: execute_st(SubsysCommand *cmd)
 
 void FileTypeREU ::start_modplayer()
 {
-    mod_cart.custom_addr = (void *)&_module_bin_start;
+    // unpacked once, the first time it is needed, and kept
+    static uint8_t *mod_rom = NULL;
+    if (!mod_rom) {
+        mod_rom = new uint8_t[0x4000];
+        if (unpack_rom("module", _module_pk_start, _module_pk_end, mod_rom, 0x4000) < 0) {
+            delete[] mod_rom;
+            mod_rom = NULL;
+            return;
+        }
+    }
+    mod_cart.custom_addr = mod_rom;
     mod_cart.name = "MOD Player Cartridge";
     mod_cart.length = 0x4000;
     mod_cart.require = CART_MAXREU | CART_SAMPLER | CART_UCI;

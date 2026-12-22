@@ -7,6 +7,7 @@ LINKMETHOD = ld
 SIMOFFSET  = 65536
 
 SRCS_C   =	mbstart_rtos.c \
+			unpack.c \
 		malloc_lock.c \
 		itu.c \
 		dump_hex.c \
@@ -162,7 +163,8 @@ SRCS_ASM =  mb_crt0.s portasm.s
 
 SRCS_6502 = bootcrt.tas cmd_test_rom.tas ulticopy.tas eapi.tas
 
-SRCS_BIN =  basic.bin chars.bin module.bin sidcrt.bin muscrt.bin musplayer.bin
+SRCS_BIN =  chars.bin
+SRCS_PACK = basic.bin module.bin sidcrt.bin muscrt.bin musplayer.bin
 
 SRCS_IEC = iec_code.iec
 

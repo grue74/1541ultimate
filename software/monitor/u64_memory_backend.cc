@@ -4,9 +4,10 @@
 #include "u64.h"
 #include "filemanager.h"
 
+#include "unpack.h"
 #include <string.h>
 
-extern uint8_t _basic_bin_start[8192];
+extern uint8_t _basic_pk_start[], _basic_pk_end[]; // stored packed (SRCS_PACK)
 extern uint8_t _default_kernal_65_start[8192];
 extern uint8_t _default_chars_bin_start[4096];
 
@@ -75,7 +76,7 @@ void U64MemoryBackend :: load_monitor_rom_cache(C64 *machine)
     snapshot_u64_rom((volatile uint8_t *)U64_KERNAL_BASE, monitor_kernal_rom, sizeof(monitor_kernal_rom));
 
     if (rom_is_all_zero(monitor_basic_rom, sizeof(monitor_basic_rom))) {
-        memcpy(monitor_basic_rom, _basic_bin_start, sizeof(monitor_basic_rom));
+        unpack_rom("basic", _basic_pk_start, _basic_pk_end, monitor_basic_rom, sizeof(monitor_basic_rom));
     }
     if (rom_is_all_zero(monitor_kernal_rom, sizeof(monitor_kernal_rom))) {
         load_monitor_kernal_rom_cache(machine);

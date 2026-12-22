@@ -10,6 +10,7 @@ MAKEMEM = $(TOOLS)/make_mem
 TASS = $(TOOLS)/64tass/64tass
 PARSE_IEC = $(TOOLS)/parse_iec.py
 PARSE_NANO = $(TOOLS)/parse_nano.py
+PACK_BLOB = $(TOOLS)/pack_blob.py
 CHECKSUM = $(TOOLS)/checksum
 SWAP = $(TOOLS)/swap
 SVFDUMP = $(TOOLS)/svf_dump

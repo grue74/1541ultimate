@@ -11,6 +11,7 @@ FINAL    =  $(RESULT)/$(PRJ).app $(RESULT)/$(PRJ).elf $(OUTPUT)/$(PRJ).sim
 BSP      = $(PATH_SW)/nios_appl_bsp
 
 SRCS_C   =	itu.c \
+			unpack.c \
 			heap_track.c \
 			dump_hex.c \
 			assert.c \
@@ -248,7 +249,8 @@ SRCS_ASMS = port_asm.S
 
 SRCS_6502 = bootcrt.tas cmd_test_rom.tas ulticopy.tas eapi.tas default_kernal.tas
 
-SRCS_BIN =  basic.bin sidcrt.bin muscrt.bin musplayer.bin chars.bin module.bin default_chars.bin raminit.bin
+SRCS_BIN =  chars.bin default_chars.bin raminit.bin
+SRCS_PACK = basic.bin module.bin sidcrt.bin muscrt.bin musplayer.bin
 
 SRCS_IEC = iec_code.iec
 

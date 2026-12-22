@@ -8,6 +8,7 @@ OBJS_6502 = $(notdir $(SRCS_6502:%.tas=%.o))
 OBJS_IEC = $(notdir $(SRCS_IEC:%.iec=%.o))
 OBJS_NANO = $(notdir $(SRCS_NANO:%.nan=%.o))
 OBJS_BIN = $(notdir $(SRCS_BIN:%.bin=%.o))
+OBJS_PACK = $(notdir $(SRCS_PACK:%.bin=%.pko))
 OBJS_JS = $(notdir $(SRCS_JS:%.js=%.o))
 OBJS_HTML = $(notdir $(SRCS_HTML:%.html=%.o))
 OBJS_YAML = $(notdir $(SRCS_YAML:%.yaml=%.o))
@@ -15,7 +16,7 @@ OBJS_RBF = $(notdir $(SRCS_RBF:%.rbf=%.o))
 OBJS_APP = $(notdir $(SRCS_APP:%.app=%.ao))
 CHK_BIN  = $(notdir $(SRCS_BIN:%.bin=%.chk))
 
-ALL_OBJS      = $(addprefix $(OUTPUT)/,$(OBJS_ASM) $(OBJS_ASMS) $(OBJS_C) $(OBJS_CC) $(OBJS_IEC) $(OBJS_NANO) $(OBJS_6502) $(OBJS_BIN) $(OBJS_RBF) $(OBJS_APP) $(OBJS_HTML) $(OBJS_JS) $(OBJS_YAML)) 
+ALL_OBJS      = $(addprefix $(OUTPUT)/,$(OBJS_ASM) $(OBJS_ASMS) $(OBJS_C) $(OBJS_CC) $(OBJS_IEC) $(OBJS_NANO) $(OBJS_6502) $(OBJS_BIN) $(OBJS_PACK) $(OBJS_RBF) $(OBJS_APP) $(OBJS_HTML) $(OBJS_JS) $(OBJS_YAML)) 
 ALL_DEP_OBJS  = $(addprefix $(OUTPUT)/,$(OBJS_C) $(OBJS_CC))
 
 
@@ -95,6 +96,17 @@ $(OUTPUT)/$(PRJ).shex: $(OUTPUT)/$(PRJ).out
 	--redefine-sym $(was)_start=$(becomes)_start \
 	--redefine-sym $(was)_size=$(becomes)_size \
 	--redefine-sym $(was)_end=$(becomes)_end
+
+# Binaries listed in SRCS_PACK are stored packed (tools/pack_blob.py) as
+# _<name>_pk_start .. _<name>_pk_end; the firmware unpacks them with unpack.h.
+%.pko: %.bin
+	@echo Packing $(<F) to $(@F)..
+	@python $(PACK_BLOB) $< $(OUTPUT)/$(*F).pk
+	@cd $(OUTPUT) && $(OBJCOPY) -I binary -O $(ELFTYPE) --binary-architecture $(ARCHITECTURE) $(*F).pk $(@F) \
+	--rename-section .data=.rodata.$(*F)_pk,alloc,load,readonly,data,contents \
+	--redefine-sym _binary_$(subst -,_,$(*F))_pk_start=_$(subst -,_,$(*F))_pk_start \
+	--redefine-sym _binary_$(subst -,_,$(*F))_pk_size=_$(subst -,_,$(*F))_pk_size \
+	--redefine-sym _binary_$(subst -,_,$(*F))_pk_end=_$(subst -,_,$(*F))_pk_end
 
 %.o: %.html
 	@echo Converting $(<F) html to $(@F)..

@@ -219,7 +219,7 @@ SRCS_ASMS = port_asm.S
 SRCS_6502 = bootcrt.tas cmd_test_rom.tas ulticopy.tas eapi.tas
 
 SRCS_BIN =  chars.bin
-SRCS_PACK = basic.bin module.bin sidcrt.bin muscrt.bin musplayer.bin
+SRCS_PACK = module.bin sidmus.bin musplayer.bin
 
 SRCS_IEC = iec_code.iec
 
@@ -242,11 +242,8 @@ mps_png.o: mps_png.cc
 	@$(CPP) $(CPPOPT) -O3 $(PATH_INC) -B. -c -o $(OUTPUT)/$(@F) $<
 	@$(CPP) -MM $(PATH_INC) $< >$(OUTPUT)/$(@F:.o=.d)
 
-$(PATH_SW)/6502/sidcrt/target/sidcrt.bin::
+$(PATH_SW)/6502/sidcrt/target/sidmus.bin::
 	+$(MAKE) -C $(PATH_SW)/6502/sidcrt
 
-$(PATH_SW)/6502/sidcrt/target/muscrt.bin:: $(PATH_SW)/6502/sidcrt/target/sidcrt.bin
-	+$(MAKE) -C $(PATH_SW)/6502/sidcrt
-
-$(PATH_SW)/6502/sidcrt/target/musplayer.bin:: $(PATH_SW)/6502/sidcrt/target/muscrt.bin
+$(PATH_SW)/6502/sidcrt/target/musplayer.bin:: $(PATH_SW)/6502/sidcrt/target/sidmus.bin
 	+$(MAKE) -C $(PATH_SW)/6502/sidcrt

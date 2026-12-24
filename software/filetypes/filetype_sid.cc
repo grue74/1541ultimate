@@ -14,10 +14,8 @@
 #include <stdio.h>
 
 // stored packed (SRCS_PACK), see unpack.h
-extern uint8_t _sidcrt_pk_start[], _sidcrt_pk_end[];
-extern uint8_t _muscrt_pk_start[], _muscrt_pk_end[];
+extern uint8_t _sidmus_pk_start[], _sidmus_pk_end[];
 extern uint8_t _musplayer_pk_start[], _musplayer_pk_end[];
-extern uint8_t _basic_pk_start[], _basic_pk_end[];
 
 // tester instance
 FactoryRegistrator<BrowsableDirEntry *, FileType *> tester_sid(FileType ::getFileTypeFactory(),
@@ -56,34 +54,37 @@ const uint8_t ascii[59] = {
     0XC7, 0XE7, 0XD1, 0XF1, 0XDD, 0X9F, 0XFD, 0XFF, 0xDF // other chars
 };
 
+#define SONG_LENGTHS 0x1FA6 // where the player cartridges have them, LOCATION_SSL in songlengths.asm
+
 cart_def sid_cart; // = { ID_SIDCART, (void *)0, 0x4000, CART_TYPE_16K | CART_RAM };
 cart_def mus_cart; // = { ID_SIDCART, (void *)0, 0x4000, CART_TYPE_16K | CART_RAM };
 
 #define swap(p) (((p) >> 8) | ((p) << 8))
 
-static void initSidCart(void *object, void *param)
+// The SID player is in the first 8K, the MUS player in the second. They have a lot of code in common, so they are packed
+// as one file. Unpacked when the first tune is played.
+static bool initPlayerCarts(void)
 {
-    uint8_t *sid_rom_area = new uint8_t[16384];
+    static uint8_t *players = NULL;
+    if (players) {
+        return true;
+    }
+    players = new uint8_t[0x4000];
+    memset(players, 0, 0x4000);
+    if (unpack_rom("sidmus", _sidmus_pk_start, _sidmus_pk_end, players, 0x4000) < 0) {
+        delete[] players;
+        players = NULL;
+        return false;
+    }
     sid_cart.name = "SID Player Cartridge";
-    sid_cart.custom_addr = sid_rom_area;
-    sid_cart.length = 0x4000;
-    sid_cart.type = CART_TYPE_16K;
-    sid_cart.require = CART_UCI_DFFC;
-
-    unpack_rom("sidcrt", _sidcrt_pk_start, _sidcrt_pk_end, sid_rom_area, 0x2000);
-    unpack_rom("basic", _basic_pk_start, _basic_pk_end, sid_rom_area + 0x2000, 0x2000);
-
-    uint8_t *mus_rom_area = new uint8_t[16384];
+    sid_cart.custom_addr = players;
     mus_cart.name = "MUS Player Cartridge";
-    mus_cart.custom_addr = mus_rom_area;
-    mus_cart.length = 0x4000;
-    mus_cart.type = CART_TYPE_16K;
-    mus_cart.require = CART_UCI_DFFC;
-
-    unpack_rom("muscrt", _muscrt_pk_start, _muscrt_pk_end, mus_rom_area, 0x2000);
-    memcpy(mus_rom_area + 0x2000, sid_rom_area + 0x2000, 8192); // BASIC, unpacked above
+    mus_cart.custom_addr = players + 0x2000;
+    sid_cart.length = mus_cart.length = 0x2000;
+    sid_cart.type = mus_cart.type = CART_TYPE_8K; // the C64's own BASIC stays visible
+    sid_cart.require = mus_cart.require = CART_UCI_DFFC;
+    return true;
 }
-InitFunction sidCart_initializer("SID Cart", initSidCart, NULL, NULL);
 
 // on U64, this function will fall through in the audio configurator. On other platforms, the function below (empty)
 // will be called.
@@ -484,20 +485,17 @@ SubsysResultCode_e FileTypeSID ::execute(SubsysCommand *cmd)
 void FileTypeSID ::readSongLengths(void)
 {
     File *sslFile;
-    uint8_t *sid_rom;
+    const int room = 0x2000 - SONG_LENGTHS;
+    uint8_t *lengths = (uint8_t *)(mus_file ? mus_cart.custom_addr : sid_cart.custom_addr) + SONG_LENGTHS;
 
-    if (mus_file) {
-        sid_rom = (uint8_t *)mus_cart.custom_addr;
-    } else {
-        sid_rom = (uint8_t *)sid_cart.custom_addr;
-    }
-    // just clear the first few bytes for the player to know there
-    // are no song lengths loaded
-    memset(sid_rom + 0x3000, 0, 512);
+    // zeros tell the player that there are no song lengths
+    memset(lengths, 0, room);
+    // a tune with more songs than fit gets the player's default length for all of them
+    bool fits = (number_of_songs * 2 <= room);
 
     uint32_t songLengthsArrayLength = 0;
-    if (fm->fopen(path_string.c_str(), ssl_filename.c_str(), FA_READ, &sslFile) == FR_OK) {
-        sslFile->read(sid_rom + 0x3000, 512, &songLengthsArrayLength);
+    if (fits && fm->fopen(path_string.c_str(), ssl_filename.c_str(), FA_READ, &sslFile) == FR_OK) {
+        sslFile->read(lengths, room, &songLengthsArrayLength);
         printf("Song length array loaded. %d bytes\n", songLengthsArrayLength);
         fm->fclose(sslFile);
     } else {
@@ -507,12 +505,12 @@ void FileTypeSID ::readSongLengths(void)
             // support song length for hacked SID files
             // only song length of first song is support
             // no song length for 2SID and 3SID songs is supported
-            if ((sid_header[0x7B] < 0xA0) && ((sid_header[0x7B] & 0x0F) < 0x0A) && (sid_header[0x7A] < 0xA0) &&
+            if (fits && (sid_header[0x7B] < 0xA0) && ((sid_header[0x7B] & 0x0F) < 0x0A) && (sid_header[0x7A] < 0xA0) &&
                 ((sid_header[0x7A] & 0x0F) < 0x0A)) {
 
                 int song_index = (default_song - 1) * 2;
-                sid_rom[0x3000 + song_index] = sid_header[0x7B];
-                sid_rom[0x3001 + song_index] = sid_header[0x7A];
+                lengths[song_index] = sid_header[0x7B];
+                lengths[1 + song_index] = sid_header[0x7A];
             }
 
             // clean-up SID header
@@ -522,20 +520,20 @@ void FileTypeSID ::readSongLengths(void)
     }
 
     // if not all song lengths are set or if value is invalid, set the default value
-    for (int i = 0; i < number_of_songs * 2; i = i + 2) {
-        uint8_t minutes = sid_rom[0x3000 + i];
-        uint8_t seconds = sid_rom[0x3001 + i];
+    for (int i = 0; fits && i < number_of_songs * 2; i = i + 2) {
+        uint8_t minutes = lengths[i];
+        uint8_t seconds = lengths[1 + i];
 
         // check if values are real BCD values
         if ((minutes > 0x99) || ((minutes & 0x0F) > 0x09) || (seconds > 0x59) || ((seconds & 0x0F) > 0x09)) {
-            sid_rom[0x3000 + i] = 0;
-            sid_rom[0x3001 + i] = 0;
+            lengths[i] = 0;
+            lengths[1 + i] = 0;
             minutes = 0;
             seconds = 0;
         }
 
         if ((minutes == 0) && (seconds == 0)) {
-            sid_rom[0x3000 + i] = mus_file ? DEFAULT_SONG_LENGTH_MUS : DEFAULT_SONG_LENGTH_SID;
+            lengths[i] = mus_file ? DEFAULT_SONG_LENGTH_MUS : DEFAULT_SONG_LENGTH_SID;
         }
     }
 }
@@ -702,6 +700,9 @@ SubsysResultCode_e FileTypeSID ::prepare(bool use_default)
         *pus = swap(*pus);
     header_valid = false;
 
+    if (!initPlayerCarts()) {
+        return SSRET_INTERNAL_ERROR;
+    }
     readSongLengths();
 
     // Now, start to access the C64..

@@ -634,3 +634,5 @@ screenData7     .byte $ff, $62, 40  ; time bar
                 .enc 'none'
 
 zpAddressesUsed .null ZERO_PAGE_ADDRESSES_MAIN, ZERO_PAGE_ADDRESSES_MUS, relocator.ZERO_PAGE_ADDRESSES_RELOC
+
+                .cerror * > songlengths.LOCATION_SSL, "The player runs into the song lengths"
